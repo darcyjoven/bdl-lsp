@@ -5,7 +5,7 @@
 >
 > | 项目 | 值 |
 > |---|---|
-> | 版本 | `bdl-lsp v0.3.19`（配套 `tiptop v0.1.14` / `vscode-bdl v0.9.6`） |
+> | 版本 | `bdl-lsp v0.3.20`（配套 `tiptop v0.1.14` / `vscode-bdl v0.9.7`） |
 > | 生成日期 | 2026-10-24 |
 > | 完整版 | <https://github.com/darcyjoven/vscode-bdl/blob/main/docs/FEATURES.md> |
 > | tiptop 切片 | <https://github.com/darcyjoven/tiptop/blob/main/docs/FEATURES.md> |
@@ -57,7 +57,7 @@
 | B7 | 重命名 | `prepare` + `rename`；**只改当前文件**、大小写不敏感、不动字符串 |
 | B8 | 快速修复（Code Action） | 仅 `quickfix`：字段名写错时的改名建议 |
 | B9 | 语义高亮 | `semanticTokens/full`；只发用户自定义符号（关键字/字符串交给 TextMate）；函数 `declaration`、常量 `readonly`、GLOBALS 块 `static` |
-| B10 | 格式化 | `.4gl` / `.global`；`bdl.format.keywords`（unchanged/upper/lower，`lower` 同时作用于关键字补全）+ `indentStyle` + `indentSize`；安全守卫：有 `ERROR` 不格式化、幂等；**`.per` 一律不格式化** |
+| B10 | 格式化 | `.4gl` / `.global`；`bdl.format.keywords`（unchanged/upper/lower，`lower` 同时作用于关键字补全）+ `indentStyle` + `indentSize`；安全守卫：有 `ERROR` 不格式化、幂等；**`.per` 一律不格式化**；受保护区域：**字符串内容（含跨行字符串）**与 **SQL 语句**一个字符都不动；跨行 `CALL`/`RUN` 的续行（参数与 `RETURNING`）多缩进一级 |
 | B11 | 游标 / PREPARE 符号 | `PREPARE` / `DECLARE CURSOR` 声明；`EXECUTE`/`FETCH`/`OPEN`/`CLOSE`/`FOREACH` 悬停与跳转；接入大纲/补全/语义高亮 |
 
 ---
@@ -336,7 +336,7 @@ LSP 服务端能力由编辑器客户端消费：
 |---|---|
 | 高亮 | 打开样例文件，关键字/字符串/注释/数字着色 |
 | 跳转 | 函数/变量/字段可跳转；成功率 > 90% |
-| 格式化 | 幂等；格式化后无新增 `ERROR`；`.per` 一律不格式化 |
+| 格式化 | 幂等；格式化后无新增 `ERROR`；`.per` 一律不格式化；字符串内容与 SQL 语句区域格式化前后逐字节相同 |
 | 字段校验 | 默认 `warning`；表单唯一解析才报；标注集误报 < 5% |
 | record `.*` | 单独开关（默认关闭）；标注集误报 < 10% 才默认开启 |
 | LSP | initialize / 文档同步 / 诊断 / 符号 / 跳转全部可用 |

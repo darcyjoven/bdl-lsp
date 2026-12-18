@@ -338,3 +338,218 @@ func TestPreprocUntouched(t *testing.T) {
 		t.Errorf("预处理指令被改写：%q", out)
 	}
 }
+
+// ---------------------------------------------------------------------------
+// 需求（2026-12-18）新增用例
+// ---------------------------------------------------------------------------
+
+// TestCallContinuationIndented 验证跨行 CALL 的续行缩进一级。
+//
+// 续行既包括**参数行**，也包括 **RETURNING 行**——两者都要比 CALL
+// 首行多缩进一级。
+func TestCallContinuationIndented(t *testing.T) {
+	src := `MAIN
+CALL cl_typst_pdf_node("inventory/cimr500/main.typ",
+l_node,sfmt("%1/产销存报表.%2.pdf",g_out,g_shortid))
+RETURNING l_file,l_ok
+DISPLAY "done"
+END MAIN
+`
+	out := fmtTwice(t, src, Options{IndentUnit: "    "})
+	want := `MAIN
+    CALL cl_typst_pdf_node("inventory/cimr500/main.typ",
+        l_node,sfmt("%1/产销存报表.%2.pdf",g_out,g_shortid))
+        RETURNING l_file,l_ok
+    DISPLAY "done"
+END MAIN
+`
+	if out != want {
+		t.Errorf("CALL 续行缩进不符：\n--- 期望 ---\n%s\n--- 实际 ---\n%s", want, out)
+	}
+}
+
+// TestCallReturningContinuationIndented 验证 RETURNING 单独换行时也缩进。
+func TestCallReturningContinuationIndented(t *testing.T) {
+	src := `MAIN
+CALL foo(1)
+RETURNING l_a,l_b
+DISPLAY l_a
+END MAIN
+`
+	out := fmtTwice(t, src, Options{IndentUnit: "  "})
+	want := `MAIN
+  CALL foo(1)
+    RETURNING l_a,l_b
+  DISPLAY l_a
+END MAIN
+`
+	if out != want {
+		t.Errorf("RETURNING 续行缩进不符：\n--- 期望 ---\n%q\n--- 实际 ---\n%q", want, out)
+	}
+}
+
+// TestRunContinuationIndented 验证 RUN 语句的续行同样缩进一级。
+func TestRunContinuationIndented(t *testing.T) {
+	src := `MAIN
+RUN foo
+RETURNING l_a
+DISPLAY l_a
+END MAIN
+`
+	out := fmtTwice(t, src, Options{IndentUnit: "  "})
+	want := `MAIN
+  RUN foo
+    RETURNING l_a
+  DISPLAY l_a
+END MAIN
+`
+	if out != want {
+		t.Errorf("RUN 续行缩进不符：\n--- 期望 ---\n%q\n--- 实际 ---\n%q", want, out)
+	}
+}
+
+// TestMultilineStringContentUntouched 验证跨行字符串的内容一字不改。
+//
+// 需求（2026-12-18）：字面字符串引号中的内容不要进行任何异动，
+// 就算是换行字符串也不要动。引号内的换行与缩进都属于字符串内容。
+func TestMultilineStringContentUntouched(t *testing.T) {
+	src := "MAIN\nLET l_a = \"123\n   234\"\nDISPLAY l_a\nEND MAIN\n"
+	out := fmtOnce(t, src, Options{KeywordCase: "upper", IndentUnit: "    "})
+	want := "MAIN\n    LET l_a = \"123\n   234\"\n    DISPLAY l_a\nEND MAIN\n"
+	if out != want {
+		t.Errorf("跨行字符串内容被改动：\n--- 期望 ---\n%q\n--- 实际 ---\n%q", want, out)
+	}
+}
+
+// TestSingleLineStringContentUntouched 验证单行字符串内容不被改写。
+func TestSingleLineStringContentUntouched(t *testing.T) {
+	src := "MAIN\nDISPLAY \"select from where end if\"\nEND MAIN\n"
+	out := fmtOnce(t, src, Options{KeywordCase: "upper", IndentUnit: "  "})
+	if !strings.Contains(out, `"select from where end if"`) {
+		t.Errorf("字符串内容被改写：%q", out)
+	}
+}
+
+// TestSQLStatementUntouched 验证 SQL 语句整体不做任何格式化。
+//
+// 需求（2026-12-18）：识别为 SQL 语句的部分，不进行任何格式化——
+// 关键字大小写与缩进都不动。
+func TestSQLStatementUntouched(t *testing.T) {
+	src := `MAIN
+select a
+from t1
+where x = 1
+LET l_a = 1
+END MAIN
+`
+	out := fmtOnce(t, src, Options{KeywordCase: "upper", IndentUnit: "    "})
+	want := `MAIN
+select a
+from t1
+where x = 1
+    LET l_a = 1
+END MAIN
+`
+	if out != want {
+		t.Errorf("SQL 语句被格式化：\n--- 期望 ---\n%s\n--- 实际 ---\n%s", want, out)
+	}
+}
+
+// TestSQLStatementIndentUntouched 验证 SQL 语句首行的缩进也不动。
+func TestSQLStatementIndentUntouched(t *testing.T) {
+	src := `MAIN
+      SELECT a FROM t1
+LET l_a = 1
+END MAIN
+`
+	out := fmtOnce(t, src, Options{KeywordCase: "upper", IndentUnit: "    "})
+	if !strings.Contains(out, "\n      SELECT a FROM t1\n") {
+		t.Errorf("SQL 语句首行缩进被改动：%q", out)
+	}
+}
+
+// TestSQLBodyAlignmentPreserved 验证整条 SQL 语句（含其体部对齐）原样保留。
+//
+// "不做任何格式化"取字面义：SQL 语句区域一个字节都不改——语句首行的
+// 缩进也不动。否则会出现"首行被重排、体部对齐被保留"的半格式化状态。
+func TestSQLBodyAlignmentPreserved(t *testing.T) {
+	src := `MAIN
+DECLARE c1 CURSOR FOR
+  SELECT a
+  FROM t1
+OPEN c1
+END MAIN
+`
+	out := fmtOnce(t, src, Options{KeywordCase: "upper", IndentUnit: "    "})
+	want := `MAIN
+DECLARE c1 CURSOR FOR
+  SELECT a
+  FROM t1
+OPEN c1
+END MAIN
+`
+	if out != want {
+		t.Errorf("SQL 语句被改动：\n--- 期望 ---\n%s\n--- 实际 ---\n%s", want, out)
+	}
+}
+
+// TestSQLForeachBodyFormatted 验证 SQL 游标 FOREACH 的**体内**仍照常格式化。
+//
+// FOREACH c1 ... END FOREACH 属于 SQL，但体内是 BDL 语句，那部分要规范化。
+func TestSQLForeachBodyFormatted(t *testing.T) {
+	src := `MAIN
+FOREACH c1
+let l_a = 1
+END FOREACH
+END MAIN
+`
+	out := fmtTwice(t, src, Options{KeywordCase: "upper", IndentUnit: "  "})
+	want := `MAIN
+  FOREACH c1
+    LET l_a = 1
+  END FOREACH
+END MAIN
+`
+	if out != want {
+		t.Errorf("FOREACH 体内格式化不符：\n--- 期望 ---\n%q\n--- 实际 ---\n%q", want, out)
+	}
+}
+
+// TestTopLevelSchemaNotSQL 验证顶层 `SCHEMA ds` 是声明而非 SQL 语句。
+//
+// schema 节点同时表示顶层声明与 SQL 侧的 DATABASE/CONNECT TO，
+// 前者不应被冻结。
+func TestTopLevelSchemaNotSQL(t *testing.T) {
+	src := "schema ds\nMAIN\nDISPLAY x\nEND MAIN\n"
+	out := fmtOnce(t, src, Options{KeywordCase: "upper", IndentUnit: "  "})
+	want := "SCHEMA ds\nMAIN\n  DISPLAY x\nEND MAIN\n"
+	if out != want {
+		t.Errorf("顶层 SCHEMA 被当作 SQL 冻结：\n--- 期望 ---\n%q\n--- 实际 ---\n%q", want, out)
+	}
+}
+
+// TestSQLKeywordCaseNotChanged 验证 SQL 语句的关键字不改大小写。
+func TestSQLKeywordCaseNotChanged(t *testing.T) {
+	src := "MAIN\ninsert into t1 values (1)\nupdate t1 set a = 1\ndelete from t1\nEND MAIN\n"
+	out := fmtOnce(t, src, Options{KeywordCase: "upper", IndentUnit: "  "})
+	for _, want := range []string{"insert into t1", "update t1 set a = 1", "delete from t1"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("SQL 关键字被改大小写（期望 %q）：%q", want, out)
+		}
+	}
+}
+
+// TestIdempotentWithNewRules 验证新增规则后仍然幂等。
+func TestIdempotentWithNewRules(t *testing.T) {
+	src := `MAIN
+CALL foo("a",
+b)
+RETURNING l_a
+LET l_a = "x
+  y"
+select a
+from t
+END MAIN
+`
+	fmtTwice(t, src, Options{KeywordCase: "upper", IndentUnit: "  "})
+}
